@@ -97,9 +97,13 @@ jobs:
           path: ${{ steps.build-env.outputs.cache-paths }}
 
   correctness:
-    name: RedSuite correctness
+    name: RedSuite correctness (${{ matrix.shard }}/4)
     runs-on: graphide-linux-x64-32
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -110,11 +114,17 @@ jobs:
         with:
           family: redshift
           clone-url: ${{ secrets.REDSUITE_CLONE_URL }}
+          shard-index: ${{ matrix.shard }}
+          shard-total: 4
 
   security:
-    name: RedSuite security
+    name: RedSuite security (${{ matrix.shard }}/4)
     runs-on: graphide-linux-x64-32
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -125,6 +135,8 @@ jobs:
         with:
           family: redhat
           clone-url: ${{ secrets.REDSUITE_CLONE_URL }}
+          shard-index: ${{ matrix.shard }}
+          shard-total: 4
 
   benchmarks:
     name: RedSuite benchmarks

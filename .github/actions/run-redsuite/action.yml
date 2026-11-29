@@ -11,36 +11,55 @@ inputs:
   bencher-token:
     description: Bencher API token for release benchmarks
     required: false
+  shard-index:
+    description: 1-based shard index when partitioning scenarios across parallel jobs
+    required: false
+    default: ""
+  shard-total:
+    description: Total number of parallel shards
+    required: false
+    default: ""
 
 runs:
   using: composite
   steps:
+    - name: Cache RedSuite release artifacts
+      id: redsuite-cache
+      uses: actions/cache@v6
+      with:
+        path: redsuite-dist
+        key: redsuite-dist-v1-${{ runner.os }}-${{ runner.arch }}-3.7.2
+
     - name: Download RedSuite release artifacts
       id: redsuite
       shell: bash
       env:
         REDSUITE_VERSION: "3.7.2"
+        REDSUITE_CACHE_HIT: ${{ steps.redsuite-cache.outputs.cache-hit }}
       run: |
         set -euo pipefail
 
-        download() (
-          local release=$1 archive=$2.tar.gz checksum
-          local base="https://github.com/magicblock-labs/redsuite/releases/download/$release"
-          echo "Downloading $archive from RedSuite $release"
-          cd "$downloads"
-          curl --fail-early --fail --silent --show-error --location --retry 3 --remote-name-all \
-            "$base/$archive" "$base/$archive.sha256"
-          read -r checksum _ < "$archive.sha256"
-          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check -
-        )
+        if [ "$REDSUITE_CACHE_HIT" = "true" ] && [ -f redsuite-dist/env.meta ] && [ -x redsuite-dist/redsuite ]; then
+          read -r fixtures yellowstone_tag < redsuite-dist/env.meta
+        else
+          download() (
+            local release=$1 archive=$2.tar.gz checksum
+            local base="https://github.com/magicblock-labs/redsuite/releases/download/$release"
+            echo "Downloading $archive from RedSuite $release"
+            cd "$downloads"
+            curl --fail-early --fail --silent --show-error --location --retry 3 --remote-name-all \
+              "$base/$archive" "$base/$archive.sha256"
+            read -r checksum _ < "$archive.sha256"
+            printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check -
+          )
 
-        downloads=$(mktemp -d)
-        trap 'rm -rf "$downloads"' EXIT
-        runner="redsuite-runner-$REDSUITE_VERSION-x86_64-unknown-linux-gnu"
-        download "$REDSUITE_VERSION" "$runner"
-        tar -xzf "$downloads/$runner.tar.gz" -C "$downloads"
+          downloads=$(mktemp -d)
+          trap 'rm -rf "$downloads"' EXIT
+          runner="redsuite-runner-$REDSUITE_VERSION-x86_64-unknown-linux-gnu"
+          download "$REDSUITE_VERSION" "$runner"
+          tar -xzf "$downloads/$runner.tar.gz" -C "$downloads"
 
-        pins=$(python3 - "$downloads/$runner/components.toml" <<'PYTHON'
+          pins=$(python3 - "$downloads/$runner/components.toml" <<'PYTHON'
         import sys
         import tomllib
 
@@ -51,14 +70,16 @@ runs:
         agave = components["agave"]["version"]
         print(fixtures["release"], fixtures["version"], f"v{yellowstone}+solana.{agave}")
         PYTHON
-        )
-        read -r fixture_release fixture_version yellowstone_tag <<< "$pins"
+          )
+          read -r fixture_release fixture_version yellowstone_tag <<< "$pins"
 
-        fixtures="redsuite-fixtures-$fixture_version"
-        download "$fixture_release" "$fixtures"
-        mkdir -p redsuite-dist
-        tar -xzf "$downloads/$fixtures.tar.gz" -C redsuite-dist
-        install -m 755 "$downloads/$runner/bin/redsuite" redsuite-dist/redsuite
+          fixtures="redsuite-fixtures-$fixture_version"
+          download "$fixture_release" "$fixtures"
+          mkdir -p redsuite-dist
+          tar -xzf "$downloads/$fixtures.tar.gz" -C redsuite-dist
+          install -m 755 "$downloads/$runner/bin/redsuite" redsuite-dist/redsuite
+          printf '%s %s\n' "$fixtures" "$yellowstone_tag" > redsuite-dist/env.meta
+        fi
 
         {
           echo "REDSUITE_ROOT=$GITHUB_WORKSPACE/runroot"
@@ -74,6 +95,10 @@ runs:
         sbf_tools: "false"
 
     - uses: ./magicblock-validator/.github/actions/build-er
+
+    - name: Reclaim build target space
+      shell: bash
+      run: rm -rf magicblock-validator/target/debug/{deps,build,.fingerprint,incremental} magicblock-validator/target/sbpf*
 
     # snapshot_bootstrap loads this program from the Engine source tree; it is
     # not one of RedSuite's own fixture programs.
@@ -141,6 +166,7 @@ runs:
       run: |
         mkdir -p calculator-dist
         cp magicblock-engine/target/deploy/v42_calculator_program.so calculator-dist/
+        rm -rf magicblock-engine
 
     - name: Cache v42 calculator fixture
       if: inputs.family == 'redshift' && steps.calculator.outputs.cache-hit != 'true'
@@ -169,13 +195,15 @@ runs:
       env:
         REDSUITE_FAMILY: ${{ inputs.family }}
         REDSUITE_CLONE_URL: ${{ inputs.clone-url }}
+        REDSUITE_SHARD_INDEX: ${{ inputs.shard-index }}
+        REDSUITE_SHARD_TOTAL: ${{ inputs.shard-total }}
         RUST_LOG: ${{ inputs.family == 'redline' && 'info' || 'info,redsuite::suite=debug' }}
 
     - name: Upload stack logs
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: redsuite-stack-logs-${{ inputs.family }}
+        name: redsuite-stack-logs-${{ inputs.family }}${{ inputs.shard-index != '' && format('-shard-{0}', inputs.shard-index) || '' }}
         path: runroot/target/redsuite-stack/*.log*
         retention-days: 3
         if-no-files-found: ignore
