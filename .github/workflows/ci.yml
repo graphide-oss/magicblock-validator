@@ -23,7 +23,7 @@ concurrency:
 jobs:
   format:
     name: Formatting
-    runs-on: ubuntu-latest
+    runs-on: graphide-linux-x64-8
     steps:
       - name: Checkout this magicblock-validator
         uses: actions/checkout@v5
@@ -37,7 +37,7 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: graphide-linux-x64-32
     steps:
       - name: Checkout this magicblock-validator
         uses: actions/checkout@v5
@@ -61,7 +61,10 @@ jobs:
 
   unit-tests:
     name: Unit tests
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: graphide-linux-x64-32
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=lld
     steps:
       - name: Checkout this magicblock-validator
         uses: actions/checkout@v5
@@ -87,7 +90,7 @@ jobs:
           sudo prlimit --pid $$ --nofile=1048576:1048576
           sudo sysctl fs.inotify.max_user_instances=1280
           sudo sysctl fs.inotify.max_user_watches=655360
-          cargo nextest run
+          cargo nextest run --test-threads 16
 
       - uses: ./magicblock-validator/.github/actions/save-build-cache
         with:
@@ -96,7 +99,7 @@ jobs:
 
   correctness:
     name: RedSuite correctness
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: graphide-linux-x64-32
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -111,7 +114,7 @@ jobs:
 
   security:
     name: RedSuite security
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: graphide-linux-x64-32
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -127,7 +130,7 @@ jobs:
   benchmarks:
     name: RedSuite benchmarks
     if: github.event_name == 'release'
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: graphide-linux-x64-32
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

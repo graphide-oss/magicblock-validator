@@ -30,12 +30,17 @@ runs:
       working-directory: ${{ github.workspace }}/${{ inputs.workspace }}
       run: rustup toolchain install
 
-    - name: Install libclang for bindgen
+    - name: Install libclang and lld
       if: runner.os == 'Linux' && inputs.libclang == 'true'
       shell: bash
       run: |
-        sudo apt-get update
-        sudo apt-get install -y libclang-dev
+        pkgs=()
+        dpkg -s libclang-dev >/dev/null 2>&1 || pkgs+=(libclang-dev)
+        command -v ld.lld >/dev/null 2>&1 || pkgs+=(lld)
+        if [ ${#pkgs[@]} -gt 0 ]; then
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${pkgs[@]}"
+        fi
 
     - name: Identify Cargo cache
       id: cargo-cache

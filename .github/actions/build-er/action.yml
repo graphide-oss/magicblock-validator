@@ -68,7 +68,7 @@ runs:
       shell: bash
       working-directory: magicblock-validator
       run: |
-        sudo apt-get install -y lld
+        command -v ld.lld >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y --no-install-recommends lld)
         /usr/bin/time -v cargo build --locked --bin magicblock-validator --bin magicblock-verifier --bin magicblock
         mkdir -p ../er-dist/native
         cp target/debug/magicblock-validator target/debug/magicblock-verifier target/debug/magicblock ../er-dist/native/
