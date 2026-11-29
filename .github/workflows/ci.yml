@@ -64,7 +64,6 @@ jobs:
     runs-on: graphide-linux-x64-32
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=lld
     steps:
       - name: Checkout this magicblock-validator
         uses: actions/checkout@v5
