@@ -118,13 +118,13 @@ jobs:
           shard-total: 4
 
   security:
-    name: RedSuite security (${{ matrix.shard }}/4)
+    name: RedSuite security (${{ matrix.shard }}/5)
     runs-on: graphide-linux-x64-32
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -136,7 +136,7 @@ jobs:
           family: redhat
           clone-url: ${{ secrets.REDSUITE_CLONE_URL }}
           shard-index: ${{ matrix.shard }}
-          shard-total: 4
+          shard-total: 5
 
   benchmarks:
     name: RedSuite benchmarks
